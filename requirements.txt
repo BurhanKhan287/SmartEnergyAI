@@ -1,0 +1,16 @@
+
+pandas
+numpy
+scikit-learn
+matplotlib
+seaborn
+plotly
+fastapi
+uvicorn[standard]
+streamlit
+joblib
+requests
+pydantic
+sqlalchemy
+jupyter
+ipykernel

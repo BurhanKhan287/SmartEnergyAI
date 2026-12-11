@@ -1,0 +1,35 @@
+
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Dataset files
+data/raw/*
+data/processed/*
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Generated model files
+ml/saved_models/*.pkl
+ml/saved_models/*.joblib
+
+# IDE files
+.vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db
