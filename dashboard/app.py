@@ -957,11 +957,183 @@ elif selected_page == "Reports":
         "Real consumption data will be connected later."
     )
 
+elif selected_page == "Alerts":
+    st.title("Energy Alerts")
+    st.markdown(
+        "Monitor unusual consumption and important energy notifications."
+    )
 
-else:
+    st.divider()
 
-    st.title(selected_page)
+    # Dummy alert statistics
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric("Total Alerts", "12")
+
+    with col2:
+        st.metric("Critical Alerts", "2", delta="-1")
+
+    with col3:
+        st.metric("Resolved Alerts", "8")
+
+    st.divider()
+
+    st.subheader("Recent Notifications")
+
+    alerts = [
+        {
+            "Time": "Today, 10:45 AM",
+            "Alert": "Unusual Energy Consumption",
+            "Description": "Consumption exceeded the normal usage range.",
+            "Severity": "High",
+            "Status": "Active"
+        },
+        {
+            "Time": "Today, 09:20 AM",
+            "Alert": "High Power Usage",
+            "Description": "Electricity usage increased above the expected level.",
+            "Severity": "Medium",
+            "Status": "Active"
+        },
+        {
+            "Time": "Yesterday, 08:15 PM",
+            "Alert": "Consumption Returned to Normal",
+            "Description": "Power consumption returned to its usual range.",
+            "Severity": "Low",
+            "Status": "Resolved"
+        },
+        {
+            "Time": "Yesterday, 02:30 PM",
+            "Alert": "Possible Energy Waste",
+            "Description": "Energy usage remained unusually high during low activity.",
+            "Severity": "Medium",
+            "Status": "Resolved"
+        },
+        {
+            "Time": "Yesterday, 11:10 AM",
+            "Alert": "Forecast Warning",
+            "Description": "Expected consumption may be higher tomorrow.",
+            "Severity": "High",
+            "Status": "Active"
+        }
+    ]
+
+    for alert in alerts:
+        with st.container(border=True):
+            col1, col2 = st.columns([4, 1])
+
+            with col1:
+                st.markdown(f"**{alert['Alert']}**")
+                st.caption(alert["Time"])
+                st.write(alert["Description"])
+
+            with col2:
+                if alert["Severity"] == "High":
+                    st.error("High")
+                elif alert["Severity"] == "Medium":
+                    st.warning("Medium")
+                else:
+                    st.success("Low")
+
+                st.caption(f"Status: {alert['Status']}")
+
+    st.divider()
+
+    # Alert insights
+    st.subheader("AI Alert Insights")
 
     st.info(
-        f"The {selected_page} section is under development."
+        "Your recent usage shows a few unusual consumption patterns. "
+        "Review high-severity alerts to identify possible energy waste."
     )
+
+    st.caption(
+        "Note: These are demonstration alerts. "
+        "Real anomaly notifications will be connected to the ML model later."
+    )
+
+elif selected_page == "Settings":
+    st.title("Settings")
+    st.markdown(
+        "Manage your WattWise preferences and monitoring configuration."
+    )
+
+    st.divider()
+
+    # Profile Settings
+    st.subheader("User Profile")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        username = st.text_input("Username", value="WattWise User")
+
+    with col2:
+        email = st.text_input("Email Address", value="user@example.com")
+
+    st.divider()
+
+    # Energy Monitoring Settings
+    st.subheader("Energy Monitoring")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        monitoring_interval = st.selectbox(
+            "Monitoring Interval",
+            ["5 Minutes", "15 Minutes", "30 Minutes", "1 Hour"]
+        )
+
+    with col2:
+        energy_limit = st.number_input(
+            "Daily Energy Limit (kWh)",
+            min_value=1,
+            max_value=1000,
+            value=50
+        )
+
+    st.divider()
+
+    # Notification Settings
+    st.subheader("Notification Preferences")
+
+    email_notifications = st.toggle(
+        "Email Notifications",
+        value=True
+    )
+
+    high_alerts = st.toggle(
+        "High Severity Alerts",
+        value=True
+    )
+
+    medium_alerts = st.toggle(
+        "Medium Severity Alerts",
+        value=True
+    )
+
+    st.divider()
+
+    # System Information
+    st.subheader("System Information")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.info("Application: WattWise")
+
+    with col2:
+        st.info("Environment: Development")
+
+    st.caption("Version 1.0.0 | Smart Energy Intelligence System")
+
+    if st.button("Save Settings", type="primary"):
+        st.success("Settings saved for this session!")
+
+else:
+    st.title(selected_page)
+    st.info("This section is under development.")
+
+
+
