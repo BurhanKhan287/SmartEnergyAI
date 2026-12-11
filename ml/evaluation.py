@@ -18,3 +18,15 @@ def evaluate_regression(y_true, y_pred):
         "RMSE": float(rmse),
         "R2": float(r2) if r2 is not None else None
     }
+
+
+def compare_models(y_true, predictions):
+    if not predictions:
+        raise ValueError("At least one model prediction is required.")
+
+    results = {}
+
+    for model_name, y_pred in predictions.items():
+        results[model_name] = evaluate_regression(y_true, y_pred)
+
+    return results
