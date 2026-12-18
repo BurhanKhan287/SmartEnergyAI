@@ -3,12 +3,19 @@ from sqlalchemy import Column, Integer, Float, DateTime, String
 from backend.app.database.connection import Base
 
 
+
 class ConsumptionHistory(Base):
     __tablename__ = "consumption_history"
 
     id = Column(Integer, primary_key=True, index=True)
     timestamp = Column(DateTime, nullable=False, unique=True, index=True)
     usage_kw = Column(Float, nullable=False)
+
+    br_3_ac_kw = Column(Float, nullable=False, default=0.0)
+    br_1_ac_kw = Column(Float, nullable=False, default=0.0)
+    br_2_ac_kw = Column(Float, nullable=False, default=0.0)
+    kitchen_kw = Column(Float, nullable=False, default=0.0)
+
 
 
 class Forecast(Base):

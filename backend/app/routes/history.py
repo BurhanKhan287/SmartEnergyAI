@@ -1,5 +1,7 @@
 
-from fastapi import APIRouter, Depends
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.app.database.connection import get_db
@@ -13,10 +15,37 @@ router = APIRouter(
 
 
 @router.get("/", response_model=list[ConsumptionHistoryResponse])
-def get_consumption_history(db: Session = Depends(get_db)):
+def get_consumption_history(
+    start_date: datetime | None = None,
+    end_date: datetime | None = None,
+    limit: int = Query(default=1000, ge=1, le=5000),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db)
+):
+
+    if start_date and end_date and start_date > end_date:
+        raise HTTPException(
+            status_code=400,
+            detail="start_date cannot be later than end_date"
+        )
+
+    query = db.query(ConsumptionHistory)
+
+    if start_date:
+        query = query.filter(
+            ConsumptionHistory.timestamp >= start_date
+        )
+
+    if end_date:
+        query = query.filter(
+            ConsumptionHistory.timestamp <= end_date
+        )
+
     records = (
-        db.query(ConsumptionHistory)
+        query
         .order_by(ConsumptionHistory.timestamp.asc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
 
