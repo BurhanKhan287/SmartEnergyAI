@@ -82,7 +82,7 @@ def detect_consumption_anomalies(anomaly_model, input_data):
 
     predictions = anomaly_model.predict(X)
 
-    # Higher values indicate observations that are more anomalous.
+    # Lower values indicate observations that are more anomalous.
     anomaly_scores = anomaly_model.decision_function(X)
 
     results = []
