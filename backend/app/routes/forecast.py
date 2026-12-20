@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.connection import get_db
 from backend.app.models.database_models import Forecast
 from backend.app.schemas.schemas import ForecastResponse
+from backend.app.services.prediction_service import generate_forecasts
 
 
 router = APIRouter(
@@ -55,3 +56,31 @@ def get_forecasts(
     )
 
     return forecasts
+
+@router.post("/generate", response_model=list[ForecastResponse])
+def create_forecasts(db: Session = Depends(get_db)):
+
+    try:
+        predictions = generate_forecasts(db)
+
+        saved_forecasts = []
+
+        for prediction in predictions:
+            forecast = Forecast(**prediction)
+            db.add(forecast)
+            saved_forecasts.append(forecast)
+
+        db.commit()
+
+        for forecast in saved_forecasts:
+            db.refresh(forecast)
+
+        return saved_forecasts
+
+    except ValueError as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except Exception:
+        db.rollback()
+        raise

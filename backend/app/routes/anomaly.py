@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from backend.app.database.connection import get_db
 from backend.app.models.database_models import Anomaly
 from backend.app.schemas.schemas import AnomalyResponse
+from backend.app.services.prediction_service import generate_anomalies
 
 
 router = APIRouter(
@@ -56,3 +57,36 @@ def get_anomalies(
     )
 
     return anomalies
+
+
+@router.post("/detect")
+def detect_anomalies(db: Session = Depends(get_db)):
+    try:
+        results = generate_anomalies(db)
+
+        db.query(Anomaly).delete(synchronize_session=False)
+
+        saved_anomalies = [
+            Anomaly(**result) for result in results
+        ]
+
+        db.add_all(saved_anomalies)
+        db.commit()
+
+        anomaly_count = sum(
+            1 for result in results
+            if result["status"] == "Anomaly"
+        )
+
+        normal_count = len(results) - anomaly_count
+
+        return {
+            "message": "Anomaly detection completed successfully.",
+            "total_readings": len(results),
+            "anomalies_detected": anomaly_count,
+            "normal_readings": normal_count
+        }
+
+    except Exception:
+        db.rollback()
+        raise

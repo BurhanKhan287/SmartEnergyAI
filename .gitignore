@@ -5,6 +5,7 @@
 __pycache__/
 *.py[cod]
 
+
 # Local database
 smart_energy.db
 
@@ -13,3 +14,11 @@ smart_energy.db
 
 # Jupyter checkpoints
 .ipynb_checkpoints/
+
+
+# Trained ML model artifacts
+ml/saved_models/*.joblib
+trained_models.zip
+
+
+
