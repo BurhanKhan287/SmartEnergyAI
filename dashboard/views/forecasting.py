@@ -1,152 +1,198 @@
+
 import streamlit as st
-import numpy as np
 import matplotlib.pyplot as plt
+
+from dashboard.services.api import get_data
 
 
 def show():
-        st.title("Energy Forecasting")
 
-        st.markdown(
-            '<p class="welcome-subtitle">'
-            'Analyze predicted electricity consumption and upcoming demand.'
-            '</p>',
-            unsafe_allow_html=True
+    st.title("Energy Forecasting")
+
+    st.markdown(
+        '<p class="welcome-subtitle">'
+        'Analyze predicted electricity consumption and upcoming demand.'
+        '</p>',
+        unsafe_allow_html=True
+    )
+
+    st.divider()
+
+    # Fetch actual forecast data
+    forecasts = get_data(
+        "forecast/",
+        params={"limit": 10}
+    )
+
+    if not forecasts:
+        st.warning("Forecast data is currently unavailable.")
+        return
+
+    # Extract predictions
+    linear_forecast = next(
+        (
+            item for item in forecasts
+            if item["model_name"] == "Linear Regression"
+        ),
+        None
+    )
+
+    rf_forecast = next(
+        (
+            item for item in forecasts
+            if item["model_name"] == "Random Forest"
+        ),
+        None
+    )
+
+    # Forecast KPIs
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric(
+            "Linear Regression Forecast",
+            (
+                f"{linear_forecast['predicted_usage_kw']:.3f} kW"
+                if linear_forecast else "N/A"
+            )
         )
 
-        st.divider()
-
-        st.caption(
-            "⚠️ Demonstration data — ML model integration is pending."
+    with col2:
+        st.metric(
+            "Random Forest Forecast",
+            (
+                f"{rf_forecast['predicted_usage_kw']:.3f} kW"
+                if rf_forecast else "N/A"
+            )
         )
 
-        # Forecast KPIs
+    with col3:
 
-        col1, col2, col3 = st.columns(3)
+        if linear_forecast and rf_forecast:
 
-        with col1:
+            average_prediction = (
+                linear_forecast["predicted_usage_kw"]
+                + rf_forecast["predicted_usage_kw"]
+            ) / 2
+
             st.metric(
-                "Next Hour Forecast",
-                "13.1 kWh",
-                delta="0.3 kWh"
+                "Average Model Prediction",
+                f"{average_prediction:.3f} kW"
             )
 
-        with col2:
+        else:
             st.metric(
-                "Next 24 Hours",
-                "298.5 kWh",
-                delta="2.1%"
+                "Average Model Prediction",
+                "N/A"
             )
 
-        with col3:
-            st.metric(
-                "Expected Peak",
-                "18:00",
-                delta="14.6 kWh",
-                delta_color="off"
-            )
+    st.write("")
+    st.divider()
 
-        st.write("")
-        st.divider()
+    # Forecast Comparison Chart
+    st.subheader("Predicted Consumption by Model")
 
-        # 24-Hour Forecast Chart
+    if linear_forecast and rf_forecast:
 
-        st.subheader("📈 Predicted Consumption — Next 24 Hours")
+        model_names = [
+            "Linear Regression",
+            "Random Forest"
+        ]
 
-        forecast_hours = np.arange(24)
-
-        forecast_values = np.array([
-            9.5, 8.8, 8.2, 7.5, 7.2, 7.8,
-            8.5, 9.4, 10.5, 11.8, 12.5, 13.0,
-            13.4, 13.8, 14.1, 14.6, 14.2, 13.9,
-            13.5, 12.8, 12.1, 11.5, 10.8, 10.0
-        ])
+        predicted_values = [
+            linear_forecast["predicted_usage_kw"],
+            rf_forecast["predicted_usage_kw"]
+        ]
 
         fig, ax = plt.subplots(figsize=(12, 4))
 
-        ax.plot(
-            forecast_hours,
-            forecast_values,
-            color="#EAB308",
-            linewidth=2.5,
-            marker="o",
-            markersize=4,
-            label="Predicted Consumption"
+        bars = ax.bar(
+            model_names,
+            predicted_values,
+            color=["#EAB308", "#555555"],
+            width=0.5
         )
 
-        ax.fill_between(
-            forecast_hours,
-            forecast_values,
-            color="#FACC15",
-            alpha=0.15
-        )
+        ax.set_ylabel("Predicted Consumption (kW)")
+        ax.grid(axis="y", alpha=0.15)
 
-        ax.set_xlabel("Hour of Day")
-        ax.set_ylabel("Predicted Consumption (kWh)")
-        ax.set_xticks(range(0, 24, 2))
-        ax.grid(alpha=0.15)
-        ax.legend(frameon=False)
+        ax.bar_label(
+            bars,
+            fmt="%.3f kW",
+            padding=4
+        )
 
         fig.tight_layout()
-
         st.pyplot(fig)
         plt.close(fig)
 
-        st.divider()
-
-        # Hourly Forecast Table
-
-        st.subheader("🕒 Hourly Forecast Details")
-
-        forecast_table = []
-
-        for hour in range(24):
-
-            forecast_table.append({
-                "Hour": f"{hour:02d}:00",
-                "Predicted Usage (kWh)": round(
-                    float(forecast_values[hour]), 2
-                )
-            })
-
-        st.dataframe(
-            forecast_table,
-            use_container_width=True,
-            hide_index=True
+    else:
+        st.warning(
+            "Both model predictions are required "
+            "to display the comparison chart."
         )
 
-        st.divider()
+    st.divider()
 
-        # Model Performance
+    # Forecast Details
+    st.subheader("Forecast Details")
 
-        st.subheader("🤖 Forecast Model Performance")
+    forecast_table = []
 
-        st.caption(
-            "Illustrative comparison only. Actual model metrics "
-            "will be connected after ML integration."
-        )
+    for item in forecasts:
 
-        model1, model2 = st.columns(2)
-
-        with model1:
-
-            st.metric(
-                "Linear Regression",
-                "92.4%",
-                delta="Sample accuracy",
-                delta_color="off"
+        forecast_table.append({
+            "Forecast Timestamp": item["timestamp"],
+            "Model": item["model_name"],
+            "Predicted Usage (kW)": round(
+                item["predicted_usage_kw"], 3
             )
+        })
 
-        with model2:
+    st.dataframe(
+        forecast_table,
+        use_container_width=True,
+        hide_index=True
+    )
 
-            st.metric(
-                "Random Forest",
-                "96.3%",
-                delta="Sample accuracy",
-                delta_color="off"
-            )
+    st.divider()
 
-        st.info(
-            "Random Forest currently shows a better illustrative "
-            "result. Actual performance will be determined using "
-            "MAE, RMSE, and R² after model integration."
-        )
+    # Model Performance
+    st.subheader("Forecast Model Performance")
+
+    st.caption(
+        "Evaluation results from the trained models' "
+        "chronological test dataset."
+    )
+
+    performance_data = [
+        {
+            "Model": "Linear Regression",
+            "MAE": 0.5795,
+            "RMSE": 0.7499,
+            "R²": 0.4060
+        },
+        {
+            "Model": "Random Forest",
+            "MAE": 0.5625,
+            "RMSE": 0.7172,
+            "R²": 0.4567
+        }
+    ]
+
+    st.dataframe(
+        performance_data,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.info(
+        "Lower MAE and RMSE indicate smaller prediction errors. "
+        "Higher R² indicates better explanatory performance. "
+        "Random Forest performed better on these test metrics."
+    )
+
+    st.caption(
+        "Note: Forecasts currently represent the next hour "
+        "relative to the historical dataset, not live household demand."
+    )

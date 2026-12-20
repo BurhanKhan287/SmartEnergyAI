@@ -1,98 +1,148 @@
+
 import streamlit as st
+import pandas as pd
+
+from dashboard.services.api import get_data
 
 
 def show():
-        st.title("Energy Alerts")
-        st.markdown(
-            "Monitor unusual consumption and important energy notifications."
+
+    st.title("Energy Alerts")
+
+    st.markdown(
+        "Monitor unusual consumption and important energy notifications."
+    )
+
+    st.divider()
+
+    # Fetch summary
+    summary = get_data("summary/")
+
+    if not summary:
+        st.warning("Backend summary data is unavailable.")
+        return
+
+    total_readings = summary["total_readings"]
+
+    # Fetch anomaly records using pagination
+    records = []
+
+    for offset in range(0, total_readings, 5000):
+
+        batch = get_data(
+            "anomalies/",
+            params={
+                "limit": min(5000, total_readings - offset),
+                "offset": offset
+            }
         )
 
-        st.divider()
+        if batch is None:
+            st.error("Unable to retrieve anomaly records.")
+            return
 
-        # Dummy alert statistics
-        col1, col2, col3 = st.columns(3)
+        records.extend(batch)
 
-        with col1:
-            st.metric("Total Alerts", "12")
+    if not records:
+        st.info("No anomaly records are available.")
+        return
 
-        with col2:
-            st.metric("Critical Alerts", "2", delta="-1")
+    # Separate anomaly and normal readings
+    anomalies = [
+        item for item in records
+        if item["status"].lower() == "anomaly"
+    ]
 
-        with col3:
-            st.metric("Resolved Alerts", "8")
+    normal_readings = [
+        item for item in records
+        if item["status"].lower() == "normal"
+    ]
 
-        st.divider()
+    total_alerts = len(anomalies)
 
-        st.subheader("Recent Notifications")
+    # Alert statistics
+    col1, col2, col3 = st.columns(3)
 
-        alerts = [
-            {
-                "Time": "Today, 10:45 AM",
-                "Alert": "Unusual Energy Consumption",
-                "Description": "Consumption exceeded the normal usage range.",
-                "Severity": "High",
-                "Status": "Active"
-            },
-            {
-                "Time": "Today, 09:20 AM",
-                "Alert": "High Power Usage",
-                "Description": "Electricity usage increased above the expected level.",
-                "Severity": "Medium",
-                "Status": "Active"
-            },
-            {
-                "Time": "Yesterday, 08:15 PM",
-                "Alert": "Consumption Returned to Normal",
-                "Description": "Power consumption returned to its usual range.",
-                "Severity": "Low",
-                "Status": "Resolved"
-            },
-            {
-                "Time": "Yesterday, 02:30 PM",
-                "Alert": "Possible Energy Waste",
-                "Description": "Energy usage remained unusually high during low activity.",
-                "Severity": "Medium",
-                "Status": "Resolved"
-            },
-            {
-                "Time": "Yesterday, 11:10 AM",
-                "Alert": "Forecast Warning",
-                "Description": "Expected consumption may be higher tomorrow.",
-                "Severity": "High",
-                "Status": "Active"
-            }
-        ]
+    with col1:
+        st.metric(
+            "Total Alerts",
+            f"{total_alerts:,}"
+        )
 
-        for alert in alerts:
+    with col2:
+        st.metric(
+            "Normal Readings",
+            f"{len(normal_readings):,}"
+        )
+
+    with col3:
+        st.metric(
+            "Anomaly Rate",
+            f"{total_alerts / len(records) * 100:.2f}%"
+        )
+
+    st.divider()
+
+    # Recent notifications
+    st.subheader("Recent Notifications")
+
+    if anomalies:
+
+        recent_anomalies = sorted(
+            anomalies,
+            key=lambda item: item["timestamp"],
+            reverse=True
+        )[:50]
+
+        for alert in recent_anomalies:
+
+            timestamp = pd.to_datetime(
+                alert["timestamp"]
+            ).strftime("%d %b %Y, %I:%M %p")
+
             with st.container(border=True):
+
                 col1, col2 = st.columns([4, 1])
 
                 with col1:
-                    st.markdown(f"**{alert['Alert']}**")
-                    st.caption(alert["Time"])
-                    st.write(alert["Description"])
+
+                    st.markdown("**Unusual Energy Consumption**")
+
+                    st.caption(timestamp)
+
+                    st.write(
+                        f"Recorded consumption: "
+                        f"{alert['actual_usage_kw']:.3f} kW"
+                    )
+
+                    st.caption(
+                        f"Anomaly score: "
+                        f"{alert['anomaly_score']:.5f}"
+                    )
 
                 with col2:
-                    if alert["Severity"] == "High":
-                        st.error("High")
-                    elif alert["Severity"] == "Medium":
-                        st.warning("Medium")
-                    else:
-                        st.success("Low")
+                    st.error("Anomaly")
 
-                    st.caption(f"Status: {alert['Status']}")
+    else:
 
-        st.divider()
+        st.success("No unusual consumption patterns detected.")
 
-        # Alert insights
-        st.subheader("AI Alert Insights")
+    st.divider()
 
-        st.info(
-            "Your recent usage shows a few unusual consumption patterns. "
-            "Review high-severity alerts to identify possible energy waste."
-        )
+    # Alert insights
+    st.subheader("AI Alert Insights")
 
-        st.caption(
-            "Note: These are demonstration alerts. "
-            "Real anomaly notifications will be connected to the ML model later."
-        )
+    anomaly_rate = total_alerts / len(records) * 100
+
+    st.info(
+        f"The Isolation Forest model identified "
+        f"{total_alerts:,} unusual readings out of "
+        f"{len(records):,} historical readings "
+        f"({anomaly_rate:.2f}%)."
+    )
+
+    st.caption(
+        "These notifications represent historical anomaly detections. "
+        "Severity classifications and alert resolution tracking "
+        "are not currently implemented."
+    )

@@ -1,156 +1,274 @@
+
 import streamlit as st
 import matplotlib.pyplot as plt
 
+from datetime import datetime, timedelta
+from dashboard.services.api import get_data
+
 
 def show():
-        st.title("Historical Energy Data")
 
-        st.markdown(
-            '<p class="welcome-subtitle">'
-            'Explore previous electricity consumption and usage patterns.'
-            '</p>',
-            unsafe_allow_html=True
+    st.title("Historical Energy Data")
+
+    st.markdown(
+        '<p class="welcome-subtitle">'
+        'Explore previous electricity consumption and usage patterns.'
+        '</p>',
+        unsafe_allow_html=True
+    )
+
+    st.divider()
+
+    # Fetch total number of historical readings
+    summary = get_data("summary/")
+
+    if not summary:
+        st.warning("Historical summary data is unavailable.")
+        return
+
+    total_readings = summary["total_readings"]
+
+    # Fetch all historical readings using pagination
+    records = []
+
+    for offset in range(0, total_readings, 5000):
+
+        batch = get_data(
+            "history/",
+            params={
+                "limit": min(5000, total_readings - offset),
+                "offset": offset
+            }
         )
 
-        st.divider()
+        if batch is None:
+            st.error("Unable to retrieve complete historical data.")
+            return
 
-        st.caption("⚠️ Demonstration data — historical dataset integration is pending.")
+        records.extend(batch)
 
-        # Time period filter
+    if not records:
+        st.warning("No historical readings are available.")
+        return
 
-        period = st.selectbox(
-            "Select Time Period",
-            ["Last 7 Days", "Last 30 Days", "Last 12 Months"]
+    # Convert timestamps and prepare records
+    for record in records:
+        record["datetime"] = datetime.fromisoformat(
+            record["timestamp"]
         )
 
-        if period == "Last 7 Days":
+    records.sort(key=lambda item: item["datetime"])
 
-            dates = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    latest_date = records[-1]["datetime"].date()
 
-            usage = [42, 38, 45, 51, 47, 56, 48]
+    st.caption(
+        f"Historical dataset: {records[0]['datetime'].date()} "
+        f"to {latest_date}. These are recorded readings, "
+        "not live consumption."
+    )
 
-        elif period == "Last 30 Days":
+    # Time period filter
+    period = st.selectbox(
+        "Select Time Period",
+        ["Last 7 Days", "Last 30 Days", "Last 12 Months"]
+    )
 
-            dates = [f"Day {i}" for i in range(1, 31)]
+    grouped_usage = {}
 
-            usage = [
-                42, 38, 45, 51, 47, 56, 48, 44, 52, 49,
-                46, 55, 58, 43, 47, 51, 54, 48, 42, 50,
-                57, 53, 46, 49, 55, 52, 48, 44, 51, 56
-            ]
+    if period == "Last 7 Days":
 
-        else:
+        start_date = latest_date - timedelta(days=6)
 
-            dates = [
-                "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-            ]
+        for record in records:
+            date = record["datetime"].date()
 
-            usage = [980, 920, 1050, 1100, 1250, 1380,
-                     1450, 1420, 1300, 1180, 1020, 960]
+            if start_date <= date <= latest_date:
+                grouped_usage[date] = (
+                    grouped_usage.get(date, 0)
+                    + record["usage_kw"]
+                )
 
-        # Calculate statistics
+        dates = [
+            (start_date + timedelta(days=i)).strftime("%d %b")
+            for i in range(7)
+        ]
 
-        total_usage = sum(usage)
-
-        average_usage = total_usage / len(usage)
-
-        highest_usage = max(usage)
-
-        st.write("")
-
-        col1, col2, col3 = st.columns(3)
-
-        with col1:
-            st.metric(
-                "Total Consumption",
-                f"{total_usage:.1f} kWh"
+        values = [
+            grouped_usage.get(
+                start_date + timedelta(days=i), 0
             )
+            for i in range(7)
+        ]
 
-        with col2:
-            st.metric(
-                "Average Usage",
-                f"{average_usage:.1f} kWh"
+    elif period == "Last 30 Days":
+
+        start_date = latest_date - timedelta(days=29)
+
+        for record in records:
+            date = record["datetime"].date()
+
+            if start_date <= date <= latest_date:
+                grouped_usage[date] = (
+                    grouped_usage.get(date, 0)
+                    + record["usage_kw"]
+                )
+
+        dates = [
+            (start_date + timedelta(days=i)).strftime("%d %b")
+            for i in range(30)
+        ]
+
+        values = [
+            grouped_usage.get(
+                start_date + timedelta(days=i), 0
             )
+            for i in range(30)
+        ]
 
-        with col3:
-            st.metric(
-                "Highest Usage",
-                f"{highest_usage:.1f} kWh"
-            )
+    else:
 
-        st.divider()
+        # Last 12 calendar months, including latest month
+        year = latest_date.year
+        month = latest_date.month
 
-        # Historical chart
+        months = []
 
-        st.subheader("📈 Historical Consumption Trend")
+        for i in range(11, -1, -1):
+            month_index = year * 12 + month - 1 - i
+            target_year = month_index // 12
+            target_month = month_index % 12 + 1
 
-        fig, ax = plt.subplots(figsize=(12, 4))
+            months.append((target_year, target_month))
 
-        ax.plot(
-            dates,
-            usage,
-            color="#EAB308",
-            linewidth=2.5,
-            marker="o",
-            markersize=4
+        for record in records:
+            date = record["datetime"].date()
+            key = (date.year, date.month)
+
+            if key in months:
+                grouped_usage[key] = (
+                    grouped_usage.get(key, 0)
+                    + record["usage_kw"]
+                )
+
+        dates = [
+            datetime(y, m, 1).strftime("%b %Y")
+            for y, m in months
+        ]
+
+        values = [
+            grouped_usage.get(key, 0)
+            for key in months
+        ]
+
+    # Calculate statistics
+    total_usage = sum(values)
+    average_usage = total_usage / len(values) if values else 0
+    highest_usage = max(values) if values else 0
+
+    average_label = (
+        "Average Monthly Consumption"
+        if period == "Last 12 Months"
+        else "Average Daily Consumption"
+    )
+
+    st.write("")
+
+    col1, col2, col3 = st.columns(3)
+
+    with col1:
+        st.metric(
+            "Total Consumption",
+            f"{total_usage:.2f} kWh"
         )
 
-        ax.fill_between(
-            range(len(usage)),
-            usage,
-            color="#FACC15",
-            alpha=0.15
+    with col2:
+        st.metric(
+            average_label,
+            f"{average_usage:.2f} kWh"
         )
 
-        ax.set_ylabel("Consumption (kWh)")
-        ax.grid(alpha=0.15)
-
-        if period == "Last 30 Days":
-            ax.set_xticks(range(0, 30, 2))
-
-        fig.tight_layout()
-
-        st.pyplot(fig)
-        plt.close(fig)
-
-        st.divider()
-
-        # Historical data table
-
-        st.subheader("📋 Consumption Records")
-
-        historical_table = []
-
-        for date, value in zip(dates, usage):
-
-            historical_table.append({
-                "Period": date,
-                "Consumption (kWh)": value
-            })
-
-        st.dataframe(
-            historical_table,
-            use_container_width=True,
-            hide_index=True
+    with col3:
+        st.metric(
+            "Highest Period Consumption",
+            f"{highest_usage:.2f} kWh"
         )
 
-        st.divider()
+    st.divider()
 
-        # Insights
+    # Historical chart
+    st.subheader("Historical Consumption Trend")
 
-        st.subheader("💡 Historical Insights")
+    fig, ax = plt.subplots(figsize=(12, 4))
 
-        if highest_usage > average_usage * 1.15:
+    x_positions = range(len(values))
 
-            st.warning(
-                "Your highest consumption period was noticeably "
-                "above the average. Review usage during that period."
-            )
+    ax.plot(
+        x_positions,
+        values,
+        color="#EAB308",
+        linewidth=2.5,
+        marker="o",
+        markersize=4
+    )
 
-        else:
+    ax.fill_between(
+        x_positions,
+        values,
+        color="#FACC15",
+        alpha=0.15
+    )
 
-            st.success(
-                "Your consumption has remained relatively consistent "
-                "during this selected period."
-            )
+    ax.set_ylabel("Consumption (kWh)")
+    ax.set_xticks(list(x_positions))
+    ax.set_xticklabels(dates, rotation=45, ha="right")
+    ax.grid(alpha=0.15)
+
+    if period == "Last 30 Days":
+        ax.set_xticks(list(range(0, 30, 2)))
+        ax.set_xticklabels(
+            [dates[i] for i in range(0, 30, 2)],
+            rotation=45,
+            ha="right"
+        )
+
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+
+    st.divider()
+
+    # Historical data table
+    st.subheader("Consumption Records")
+
+    historical_table = [
+        {
+            "Period": date,
+            "Consumption (kWh)": round(value, 3)
+        }
+        for date, value in zip(dates, values)
+    ]
+
+    st.dataframe(
+        historical_table,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.divider()
+
+    # Historical insights
+    st.subheader("Historical Insights")
+
+    if highest_usage > average_usage * 1.15:
+
+        st.warning(
+            "Your highest consumption period was noticeably "
+            "above the average. Review usage during that period."
+        )
+
+    else:
+
+        st.success(
+            "Consumption has remained relatively consistent "
+            "across the selected periods."
+        )

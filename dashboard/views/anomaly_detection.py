@@ -1,76 +1,132 @@
+
 import streamlit as st
-import numpy as np
 import matplotlib.pyplot as plt
+
+from dashboard.services.api import get_data
 
 
 def show():
-        st.title("Anomaly Detection")
 
-        st.markdown(
-            '<p class="welcome-subtitle">'
-            'Identify unusual electricity consumption patterns '
-            'and monitor potential energy wastage.'
-            '</p>',
-            unsafe_allow_html=True
+    st.title("Anomaly Detection")
+
+    st.markdown(
+        '<p class="welcome-subtitle">'
+        'Identify unusual electricity consumption patterns '
+        'and monitor potential energy wastage.'
+        '</p>',
+        unsafe_allow_html=True
+    )
+
+    st.divider()
+
+    # Fetch summary
+    summary = get_data("summary/")
+
+    if not summary:
+        st.warning("Backend summary data is unavailable.")
+        return
+
+    total_readings = summary["total_readings"]
+
+    # Fetch all anomaly records using pagination
+    anomalies = []
+
+    for offset in range(0, total_readings, 5000):
+
+        batch = get_data(
+            "anomalies/",
+            params={
+                "limit": min(5000, total_readings - offset),
+                "offset": offset
+            }
         )
 
-        st.divider()
+        if batch is None:
+            st.error("Unable to retrieve complete anomaly data.")
+            return
 
-        st.caption(
-            "⚠️ Demonstration data — anomaly detection model "
-            "is not connected yet."
+        anomalies.extend(batch)
+
+    if not anomalies:
+        st.warning("No anomaly records are available.")
+        return
+
+    # Separate normal readings and anomalies
+    detected_anomalies = [
+        item for item in anomalies
+        if item["status"].lower() == "anomaly"
+    ]
+
+    normal_readings = [
+        item for item in anomalies
+        if item["status"].lower() == "normal"
+    ]
+
+    total_anomalies = len(detected_anomalies)
+    total_normal = len(normal_readings)
+
+    anomaly_rate = (
+        total_anomalies / len(anomalies) * 100
+        if anomalies else 0
+    )
+
+    # KPI Cards
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric(
+            "Total Anomalies",
+            f"{total_anomalies:,}"
         )
 
-        # KPI Cards
+    with col2:
+        st.metric(
+            "Normal Readings",
+            f"{total_normal:,}"
+        )
 
-        col1, col2, col3, col4 = st.columns(4)
+    with col3:
+        st.metric(
+            "Anomaly Rate",
+            f"{anomaly_rate:.2f}%"
+        )
 
-        with col1:
-            st.metric("Total Anomalies", "08")
+    with col4:
+        st.metric(
+            "Total Readings",
+            f"{len(anomalies):,}"
+        )
 
-        with col2:
-            st.metric("High Severity", "02")
+    st.write("")
+    st.divider()
 
-        with col3:
-            st.metric("Medium Severity", "03")
+    # Latest 24 readings for chart
+    latest_records = anomalies[-24:]
 
-        with col4:
-            st.metric("Low Severity", "03")
+    st.subheader("Consumption Anomaly Overview")
 
-        st.write("")
-        st.divider()
+    timestamps = [
+        item["timestamp"][11:16]
+        for item in latest_records
+    ]
 
-        # Anomaly Consumption Chart
+    actual_usage = [
+        item["actual_usage_kw"]
+        for item in latest_records
+    ]
 
-        st.subheader("📈 Consumption Anomaly Overview")
+    anomaly_positions = [
+        index
+        for index, item in enumerate(latest_records)
+        if item["status"].lower() == "anomaly"
+    ]
 
-        hours = np.arange(24)
-
-        normal_usage = np.array([
-            8, 7, 7, 6, 6, 7, 8, 9,
-            10, 11, 12, 12, 13, 12, 13, 12,
-            11, 12, 13, 12, 11, 10, 9, 8
-        ])
-
-        actual_usage = normal_usage.copy()
-
-        actual_usage[7] = 16
-        actual_usage[14] = 20
-        actual_usage[18] = 18
+    if latest_records:
 
         fig, ax = plt.subplots(figsize=(12, 4))
 
         ax.plot(
-            hours,
-            normal_usage,
-            color="#A3A3A3",
-            linestyle="--",
-            linewidth=2,
-            label="Expected Usage"
-        )
-
-        ax.plot(
-            hours,
+            range(len(actual_usage)),
             actual_usage,
             color="#EAB308",
             linewidth=2.5,
@@ -79,61 +135,50 @@ def show():
             label="Actual Usage"
         )
 
-        ax.scatter(
-            [7, 14, 18],
-            [16, 20, 18],
-            color="#DC2626",
-            s=90,
-            zorder=5,
-            label="Detected Anomalies"
-        )
+        if anomaly_positions:
 
-        ax.set_xlabel("Hour of Day")
-        ax.set_ylabel("Consumption (kWh)")
-        ax.set_xticks(range(0, 24, 2))
+            ax.scatter(
+                anomaly_positions,
+                [actual_usage[i] for i in anomaly_positions],
+                color="#DC2626",
+                s=90,
+                zorder=5,
+                label="Detected Anomalies"
+            )
+
+        ax.set_xlabel("Time")
+        ax.set_ylabel("Consumption (kW)")
+        ax.set_xticks(range(len(timestamps)))
+        ax.set_xticklabels(timestamps, rotation=45)
         ax.grid(alpha=0.15)
         ax.legend(frameon=False)
 
         fig.tight_layout()
-
         st.pyplot(fig)
         plt.close(fig)
 
-        st.divider()
+    else:
+        st.info("No historical readings available for the chart.")
 
-        # Anomaly Event History
+    st.divider()
 
-        st.subheader("🚨 Detected Anomaly Events")
+    # Anomaly Event History
+    st.subheader("Detected Anomaly Events")
+
+    if detected_anomalies:
 
         anomaly_data = [
             {
-                "Time": "03:15 PM",
-                "Consumption": "20.0 kWh",
-                "Expected": "13.0 kWh",
-                "Severity": "High",
-                "Status": "Under Review"
-            },
-            {
-                "Time": "07:20 PM",
-                "Consumption": "18.0 kWh",
-                "Expected": "13.0 kWh",
-                "Severity": "High",
-                "Status": "Unresolved"
-            },
-            {
-                "Time": "07:00 AM",
-                "Consumption": "16.0 kWh",
-                "Expected": "9.0 kWh",
-                "Severity": "Medium",
-                "Status": "Resolved"
-            },
-            {
-                "Time": "11:30 AM",
-                "Consumption": "15.0 kWh",
-                "Expected": "12.0 kWh",
-                "Severity": "Low",
-                "Status": "Resolved"
+                "Timestamp": item["timestamp"],
+                "Actual Usage (kW)": round(
+                    item["actual_usage_kw"], 3
+                ),
+                "Anomaly Score": round(
+                    item["anomaly_score"], 5
+                ),
+                "Status": item["status"]
             }
+            for item in reversed(detected_anomalies[-100:])
         ]
 
         st.dataframe(
@@ -142,26 +187,35 @@ def show():
             hide_index=True
         )
 
-        st.divider()
+        st.caption(
+            "Showing the latest 100 detected anomalies, "
+            "or fewer if less than 100 exist."
+        )
 
-        # Anomaly Insights
+    else:
+        st.success("No anomalies were detected.")
 
-        st.subheader("💡 Anomaly Insights")
+    st.divider()
 
-        left, right = st.columns(2)
+    # Anomaly Insights
+    st.subheader("Anomaly Insights")
 
-        with left:
+    left, right = st.columns(2)
 
-            st.info(
-                "**Possible Energy Waste**\n\n"
-                "Unusual consumption during periods of "
-                "normally low electricity demand."
-            )
+    with left:
 
-        with right:
+        st.info(
+            "**Detection Summary**\n\n"
+            f"The Isolation Forest model identified "
+            f"{total_anomalies:,} unusual readings out of "
+            f"{len(anomalies):,} total readings."
+        )
 
-            st.warning(
-                "**Recommended Action**\n\n"
-                "Review appliances operating during unusual "
-                "consumption periods."
-            )
+    with right:
+
+        st.warning(
+            "**Understanding Anomaly Scores**\n\n"
+            "Lower decision-function scores indicate "
+            "more unusual observations. These scores are "
+            "not probabilities or severity percentages."
+        )

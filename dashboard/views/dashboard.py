@@ -1,94 +1,159 @@
+
 import streamlit as st
 import numpy as np
 import matplotlib.pyplot as plt
 
+from dashboard.services.api import get_data
+
 
 def show():
-        header_left, header_right = st.columns([3, 1])
 
-        with header_left:
+    # Fetch backend data
+    summary = get_data("summary/")
+    history_data = get_data(
+    "history/",
+    params={
+        "limit": 24,
+        "offset": max(0, summary["total_readings"] - 24)
+    }
+) if summary else None
 
-            st.title("Welcome to WattWise")
+    forecasts = get_data("forecast/")
 
-            st.markdown(
-                '<p class="welcome-subtitle">'
-                'Monitor, forecast, and optimize your energy consumption.'
-                '</p>',
-                unsafe_allow_html=True
+    latest_reading = get_data(
+        "history/",
+        params={"limit": 1, "offset": 8705}
+    )
+
+    anomalies = get_data(
+    "anomalies/",
+    params={
+        "limit": 10,
+        "offset": max(0, summary["total_readings"] - 10)
+    }
+) if summary else None
+
+    # Header
+    header_left, header_right = st.columns([3, 1])
+
+    with header_left:
+
+        st.title("Welcome to WattWise")
+
+        st.markdown(
+            '<p class="welcome-subtitle">'
+            'Monitor, forecast, and optimize your energy consumption.'
+            '</p>',
+            unsafe_allow_html=True
+        )
+
+    with header_right:
+
+        st.markdown(
+            '<div class="status-online">● System Online</div>',
+            unsafe_allow_html=True
+        )
+
+        time_range = st.selectbox(
+            "Time Range",
+            ["1 Day", "1 Week", "1 Month", "3 Months", "1 Year"]
+        )
+
+    st.divider()
+
+    # KPI Cards - Real Backend Data
+
+    current_usage = (
+        latest_reading[0]["usage_kw"]
+        if latest_reading else None
+    )
+
+    linear_forecast = next(
+        (
+            f["predicted_usage_kw"]
+            for f in (forecasts or [])
+            if f["model_name"] == "Linear Regression"
+        ),
+        None
+    )
+
+    rf_forecast = next(
+        (
+            f["predicted_usage_kw"]
+            for f in (forecasts or [])
+            if f["model_name"] == "Random Forest"
+        ),
+        None
+    )
+
+    anomaly_status = (
+        anomalies[0]["status"]
+        if anomalies else "Unavailable"
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric(
+            label="Latest Historical Consumption",
+            value=(
+                f"{current_usage:.3f} kW"
+                if current_usage is not None else "N/A"
             )
+        )
 
-        with header_right:
-
-            st.markdown(
-                '<div class="status-online">● System Online</div>',
-                unsafe_allow_html=True
+    with col2:
+        st.metric(
+            label="Linear Regression Forecast",
+            value=(
+                f"{linear_forecast:.3f} kW"
+                if linear_forecast is not None else "N/A"
             )
+        )
 
-            time_range = st.selectbox(
-                "Time Range",
-                ["1 Day", "1 Week", "1 Month", "3 Months", "1 Year"]
+    with col3:
+        st.metric(
+            label="Random Forest Forecast",
+            value=(
+                f"{rf_forecast:.3f} kW"
+                if rf_forecast is not None else "N/A"
             )
+        )
 
-        st.divider()
+    with col4:
+        st.metric(
+            label="Latest Anomaly Status",
+            value=anomaly_status
+        )
 
-        st.caption("⚠️ Demonstration data — backend integration is pending.")
+    st.write("")
 
-        # KPI Cards
+    # Consumption and Forecast Charts
 
-        col1, col2, col3, col4 = st.columns(4)
+    left, right = st.columns([2, 1])
 
-        with col1:
-            st.metric(
-                label="⚡ Current Consumption",
-                value="12.8 kWh",
-                delta="2.1%"
-            )
+    # Actual historical consumption from backend
 
-        with col2:
-            st.metric(
-                label="📊 Forecast (Next Hour)",
-                value="13.1 kWh",
-                delta="2.3%"
-            )
+    if history_data:
+        hours = [
+            reading["timestamp"][11:16]
+            for reading in history_data
+        ]
 
-        with col3:
-            st.metric(
-                label="⚠️ Anomaly Status",
-                value="Normal",
-                delta="No unusual usage",
-                delta_color="off"
-            )
+        actual = [
+            reading["usage_kw"]
+            for reading in history_data
+        ]
+    else:
+        hours = []
+        actual = []
 
-        with col4:
-            st.metric(
-                label="🍃 Energy Efficiency",
-                value="94.2%",
-                delta="1.5%"
-            )
+   
+    with left:
 
-        st.write("")
+        st.subheader("📈 Consumption Trend")
 
-        # Consumption and Forecast Charts
-
-        left, right = st.columns([2, 1])
-
-        hours = np.arange(24)
-
-        actual = np.array([
-            10, 9, 8, 7, 6.5, 7, 8, 9,
-            11, 13, 14, 13, 14, 14, 15, 14,
-            13, 14, 15, 14, 13, 12, 11, 10
-        ])
-
-        forecast = np.array([
-            10, 9, 8, 7, 6.5, 7, 8, 9,
-            10, 11, 12, 13, 13, 13, 14, 14,
-            14, 14, 14, 13, 12, 11, 10, 9
-        ])
-
-        with left:
-
-            st.subheader("📈 Consumption Trend")
+        if history_data:
 
             fig, ax = plt.subplots(figsize=(9, 3.5))
 
@@ -97,116 +162,129 @@ def show():
                 actual,
                 color="#EAB308",
                 linewidth=2.5,
-                label="Actual"
-            )
-
-            ax.plot(
-                hours,
-                forecast,
-                color="#555555",
-                linestyle="--",
-                linewidth=2,
-                label="Forecast"
+                marker="o",
+                markersize=3,
+                label="Actual Consumption"
             )
 
             ax.fill_between(
-                hours,
+                range(len(actual)),
                 actual,
                 color="#FACC15",
                 alpha=0.15
             )
 
-            ax.set_xlabel("Hour")
-            ax.set_ylabel("Consumption (kWh)")
-            ax.set_xticks([0, 4, 8, 12, 16, 20, 23])
-
+            ax.set_xlabel("Time")
+            ax.set_ylabel("Consumption (kW)")
+            ax.tick_params(axis="x", rotation=45)
             ax.legend(frameon=False)
             ax.grid(alpha=0.15)
 
             fig.tight_layout()
-
             st.pyplot(fig)
             plt.close(fig)
 
-        with right:
+        else:
+            st.warning("Historical consumption data is unavailable.")
+    
+    with right:
 
-            st.subheader("⏰ Next 6-Hour Forecast")
+        st.subheader("Model Forecast Comparison")
 
-            future_hours = [
-                "15:00", "16:00", "17:00",
-                "18:00", "19:00", "20:00"
+        if forecasts:
+
+            model_names = [
+                forecast["model_name"]
+                for forecast in forecasts
             ]
 
-            future_values = [
-                13.1, 13.5, 14.0,
-                14.6, 14.2, 13.8
+            predicted_values = [
+                forecast["predicted_usage_kw"]
+                for forecast in forecasts
             ]
 
             fig, ax = plt.subplots(figsize=(5, 3.5))
 
             bars = ax.bar(
-                future_hours,
-                future_values,
-                color="#FACC15",
-                width=0.7
+                model_names,
+                predicted_values,
+                color=["#EAB308", "#555555"],
+                width=0.6
             )
 
-            ax.set_ylabel("Consumption (kWh)")
+            ax.set_ylabel("Predicted Consumption (kW)")
             ax.grid(axis="y", alpha=0.15)
 
             ax.bar_label(
                 bars,
-                fmt="%.1f",
+                fmt="%.3f",
                 padding=3,
                 fontsize=9
             )
 
-            fig.tight_layout()
+            ax.tick_params(axis="x", rotation=15)
 
+            fig.tight_layout()
             st.pyplot(fig)
             plt.close(fig)
 
-        st.write("")
+        else:
+            st.warning("Forecast data is unavailable.")
 
-        # Recent Alerts and Energy Insights
+    # Recent Alerts and Energy Insights
 
-        left, right = st.columns([1.5, 1])
+    left, right = st.columns([1.5, 1])
 
-        with left:
+    
+    with left:
 
-            st.subheader("🔔 Recent Alerts")
+        st.subheader("Recent Alerts")
 
-            st.warning(
-                "⚠️ Anomaly Detected\n\n"
-                "Unexpected consumption spike at 03:15 PM."
-            )
+        if anomalies:
 
-            st.info(
-                "ℹ️ Daily Report Generated\n\n"
-                "Energy report for today is available."
-            )
+            detected_anomalies = [
+                item for item in anomalies
+                if item["status"].lower() == "anomaly"
+            ]
 
-            st.success(
-                "✓ System Normal\n\n"
-                "All systems operational."
-            )
+            if detected_anomalies:
 
-        with right:
+                for item in detected_anomalies:
 
-            st.subheader("📊 Energy Insights")
+                    st.warning(
+                        f"Anomaly detected at "
+                        f"{item['timestamp']}\n\n"
+                        f"Consumption: "
+                        f"{item['actual_usage_kw']:.3f} kW"
+                    )
+
+            else:
+
+                st.success(
+                    "No anomalies detected in the latest "
+                    "10 historical readings."
+                )
+
+        else:
+            st.info("Anomaly data is unavailable.")
+
+    with right:
+
+        st.subheader("📊 Energy Insights")
+
+        if summary:
 
             st.metric(
-                "Total Usage Today",
-                "307.4 kWh"
+                "Average Usage",
+                f"{summary['average_usage_kw']:.3f} kW"
             )
 
             st.metric(
-                "Forecast Accuracy",
-                "96.3%"
+                "Peak Usage",
+                f"{summary['peak_usage_kw']:.3f} kW"
             )
 
             st.metric(
-                "Consumption Change",
-                "+2.1%",
-                delta="vs. yesterday"
+                "Total Historical Readings",
+                f"{summary['total_readings']:,}"
             )
